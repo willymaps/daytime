@@ -21,11 +21,16 @@
 
 <div id="wrapper">
   <div id="geocoder"></div>
+    <!-- Each city carries its own IANA time zone, so these work without the Mapbox time zone lookup -->
     <div id="btnHold">
-      <button class="cityBtn" data-lng="-79.362257" data-lat="43.671495">Toronto</button>
-      <button class="cityBtn" data-lng="-79.532534" data-lat="8.981979">Panama</button>
-      <button class="cityBtn" data-lng="24.931755" data-lat="60.185404">Helsinki</button>
-      <button class="cityBtn" data-lng="103.807978" data-lat="1.354616">Singapore</button>
+      <button class="cityBtn" data-lng="-79.362257" data-lat="43.671495" data-tz="America/Toronto"
+        data-name="Toronto, Ontario, Canada" aria-pressed="true">Toronto</button>
+      <button class="cityBtn" data-lng="-79.532534" data-lat="8.981979" data-tz="America/Panama"
+        data-name="Panama City, Panamá, Panama" aria-pressed="false">Panama</button>
+      <button class="cityBtn" data-lng="24.931755" data-lat="60.185404" data-tz="Europe/Helsinki"
+        data-name="Helsinki, Uusimaa, Finland" aria-pressed="false">Helsinki</button>
+      <button class="cityBtn" data-lng="103.807978" data-lat="1.354616" data-tz="Asia/Singapore"
+        data-name="Singapore" aria-pressed="false">Singapore</button>
     </div>
   <div id="rangeHold">
     <h2 id="placeName">Toronto, Ontario, Canada</h2>
@@ -80,23 +85,32 @@ const svg = d3.select('#range')
     .append("g")
       .attr("transform", "translate(" + margin.left + ", " + margin.top + ")");
 
-const accessToken =
-  'pk.eyJ1Ijoid2lsbGlhbS1kYXZpcyIsImEiOiJja2tiYWtvbWcwMmtzMnBvajh3M2kxZGRuIn0.GeROaHKn2Gbvsg1e8buJEw';
+// Search (Mapbox Geocoder) and the time zone lookup for searched places both need a Mapbox access token.
+// Without one, search is disabled; the city buttons still work because they carry their own time zones.
+// Paste your own token here to turn search back on.
+const accessToken = '';
 
-const geocoder = new MapboxGeocoder({
-  accessToken: accessToken,
-  types: 'country,region,place',
-  limit: 2,
-  bbox: [-180, -60, 180, 90],
-  collapsed: true
-});
+if (accessToken) {
+  const geocoder = new MapboxGeocoder({
+    accessToken: accessToken,
+    types: 'country,region,place',
+    limit: 2,
+    bbox: [-180, -60, 180, 90],
+    collapsed: true
+  });
 
-geocoder.addTo('#geocoder');
+  geocoder.addTo('#geocoder');
 
-geocoder.on('result', (e) => {
-  placeName.innerHTML = e.result.place_name;
-  newPosition(e.result.center[0], e.result.center[1]);
-});
+  geocoder.on('result', (e) => {
+    placeName.textContent = e.result.place_name;
+    setPressed(null);
+    newPosition(e.result.center[0], e.result.center[1]);
+  });
+} else {
+  document.getElementById('geocoder').innerHTML =
+    '<input id="searchDisabled" type="search" placeholder="Search" disabled aria-describedby="searchNote">' +
+    '<p id="searchNote">Search is disabled without a Mapbox token</p>';
+}
 
 function ramp(color, n = 1024) {
   const canvas = document.getElementById('rangeColor');
@@ -112,8 +126,15 @@ function ramp(color, n = 1024) {
   }
 }
 
-function newPosition(lng, lat) {
-  getTimeZone(lng, lat).then(timeZone => {
+/**
+ * Redraw the slider for a place. With a known time zone (the city buttons) it's used directly;
+ * otherwise (a searched place) it's looked up from Mapbox, which needs the access token.
+ */
+function newPosition(lng, lat, timezone) {
+  const zone = timezone
+    ? Promise.resolve({ lng: Number(lng), lat: Number(lat), timezone })
+    : getTimeZone(lng, lat);
+  zone.then(timeZone => {
     const hours = generateScales(timeZone);
     hours.then(perc => {
       buildScales(perc)
@@ -470,7 +491,7 @@ function changeTextColor(rise, noon, set, current) {
       .style('fill', 'rgba(255,255,255,0.7)')
     d3.select('#sliderHandle')
       .style('stroke', 'rgba(255,255,255,0.1)')
-    d3.selectAll('#placeName, #attribution, #attributionLink')
+    d3.selectAll('#placeName, #attribution, #attributionLink, #searchNote')
       .style('color', 'rgba(255,255,255,0.8)')
   } else {
     if (rise < current || set > current) {
@@ -481,36 +502,31 @@ function changeTextColor(rise, noon, set, current) {
       d3.select('#sliderHandle')
         .style('stroke', 'rgba(255,255,255,0)')
         .style('fill', 'url(#mainGradient)')
-      d3.selectAll('#placeName, #attribution, #attributionLink')
+      d3.selectAll('#placeName, #attribution, #attributionLink, #searchNote')
         .style('color', '#111111')
     }
   }
 }
 
-function initButtons() {
-  const cityBtns = document.querySelectorAll(".cityBtn");
-  for (let i = 0; i < cityBtns.length; i++) {
-    cityBtns[i].addEventListener("click", event => {
-      newPosition(this.event.target.dataset.lng, this.event.target.dataset.lat);
-      const btnText = event.target.textContent;
-      if (btnText === 'Toronto') {
-        placeName.innerHTML = 'Toronto, Ontario, Canada';
-      } else if (btnText === 'Panama') {
-        placeName.innerHTML = 'Panama City, Panamá, Panama';
-      } else if (btnText === 'Helsinki') {
-        placeName.innerHTML = 'Helsinki, Uusimaa, Finland';
-      } else if (btnText === 'Singapore') {
-        placeName.innerHTML = 'Singapore';
-      }
-    });
-  };
+const cityBtns = document.querySelectorAll(".cityBtn");
+
+/** Mark one city button as selected (null clears them, e.g. after a search) */
+function setPressed(button) {
+  cityBtns.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
 }
 
-newPosition(mapCenter[0], mapCenter[1]);
+/** Show a city from its button: its name, its coordinates and its own time zone (no lookup needed) */
+function showCity(button) {
+  const { lng, lat, tz, name } = button.dataset;
+  placeName.textContent = name;
+  setPressed(button);
+  newPosition(lng, lat, tz);
+}
 
-window.onload = (event) => {
-  initButtons();
-};
+cityBtns.forEach(button => button.addEventListener("click", () => showCity(button)));
+
+// Start on Toronto
+showCity(document.querySelector('.cityBtn[data-tz="America/Toronto"]'));
 
 </script>
 </body>

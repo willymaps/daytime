@@ -74,6 +74,35 @@ h2 {
     color: #111111;
 }
 
+#btnHold button[aria-pressed="true"] {
+    color: #111111;
+    font-weight: 500;
+}
+
+/* Shown in place of the Mapbox search box when there's no access token */
+#searchDisabled {
+    box-sizing: border-box;
+    width: 240px;
+    height: 36px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 4px;
+    background-color: #efefef;
+    box-shadow: 2px 2px 5px rgb(0 0 0 / 10%);
+    color: #757575;
+    font: inherit;
+    font-size: 0.9em;
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#searchNote {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: #111111;
+    opacity: 0.8;
+}
+
 canvas {
     display: block;
     padding: 0 50px;
